@@ -105,7 +105,7 @@ export async function createTransaction(data: NewTransaction) {
 
 interface ExistingTransactionRow extends RowDataPacket {
   id: number;
-  account_id: number;
+  account_id: number | null;
   type: TransactionType;
   amount: string;
 }
@@ -175,6 +175,7 @@ async function applyBalanceDelta(
   }
 }
 
+
 export async function updateTransaction(
   userId: number,
   id: number,
@@ -185,7 +186,9 @@ export async function updateTransaction(
   try {
     await connection.beginTransaction();
 
-    const [transactions] = await connection.execute<ExistingTransactionRow[]>(
+    const [transactions] = await connection.execute<
+      ExistingTransactionRow[]
+    >(
       `SELECT id, account_id, type, amount
        FROM transactions
        WHERE id = ? AND user_id = ?
@@ -196,41 +199,56 @@ export async function updateTransaction(
     const previous = transactions[0];
 
     if (!previous) {
-      throw new TransactionError(404, 'Movimiento no encontrado');
+      throw new TransactionError(
+        404,
+        'Movimiento no encontrado'
+      );
+    }
+
+    const previousAccountId = previous.account_id;
+
+    if (previousAccountId === null) {
+      throw new TransactionError(
+        409,
+        'El movimiento antiguo no tiene una cuenta asociada'
+      );
     }
 
     await lockAccounts(connection, userId, [
-      previous.account_id,
+      previousAccountId,
       data.accountId,
     ]);
 
     const previousDelta = balanceDelta(
       previous.type,
-      previous.amount,
+      previous.amount
     );
 
-    const newDelta = balanceDelta(data.type, data.amount);
+    const newDelta = balanceDelta(
+      data.type,
+      data.amount
+    );
 
-    if (previous.account_id === data.accountId) {
+    if (previousAccountId === data.accountId) {
       await applyBalanceDelta(
         connection,
         userId,
         data.accountId,
-        newDelta - previousDelta,
+        newDelta - previousDelta
       );
     } else {
       await applyBalanceDelta(
         connection,
         userId,
-        previous.account_id,
-        -previousDelta,
+        previousAccountId,
+        -previousDelta
       );
 
       await applyBalanceDelta(
         connection,
         userId,
         data.accountId,
-        newDelta,
+        newDelta
       );
     }
 
@@ -258,7 +276,9 @@ export async function updateTransaction(
     );
 
     const [rows] = await connection.execute<
-      (RowDataPacket & TransactionDTO & { balance: string })[]
+      (RowDataPacket & TransactionDTO & {
+        balance: string
+      })[]
     >(
       `SELECT ${transactionFields}, a.balance ${transactionTables}
        WHERE t.id = ? AND t.user_id = ?`,
@@ -271,6 +291,7 @@ export async function updateTransaction(
       transaction: rows[0],
       balance: rows[0].balance,
     };
+
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -278,6 +299,7 @@ export async function updateTransaction(
     connection.release();
   }
 }
+
 
 export async function deleteTransaction(
   userId: number,
@@ -298,9 +320,18 @@ export async function deleteTransaction(
 
     const previous = transactions[0];
 
-    if (!previous) {
-      throw new TransactionError(404, 'Movimiento no encontrado');
-    }
+    if (previous.account_id === null) {
+  await connection.execute(
+    'DELETE FROM transactions WHERE id = ? AND user_id = ?',
+    [id, userId]
+  );
+
+  await connection.commit();
+
+  return {
+    balance: null
+  };
+}
 
     await lockAccounts(connection, userId, [previous.account_id]);
 
