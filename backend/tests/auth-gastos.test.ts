@@ -297,17 +297,6 @@ test('una inserción rechazada revierte el ajuste de saldo', async () => {
   assert.equal(await countTransactions(id), 0);
 });
 
-test('limite de intentos: termina en 429', async () => {
-  let blocked = false;
-  for (let i = 0; i < 15 && !blocked; i++) {
-    const result = await request(app).post('/api/auth/login')
-      .send({ email: userA.email, password: randomPassword() });
-    blocked = result.status === 429;
-  }
-  assert.ok(blocked);
-});
-
-
 test('editar un gasto actualiza el movimiento y ajusta el saldo', async () => {
   const cookie = await loginCookie(userA.email);
   const id = await createAccount(cookie, 'Cuenta editar movimiento');
@@ -370,4 +359,14 @@ test('eliminar un gasto lo quita y devuelve el saldo original', async () => {
   assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
   assert.equal(await readBalance(cookie, id), '500.00');
   assert.equal(await countTransactions(id), 0);
+});
+
+test('limite de intentos: termina en 429', async () => {
+  let blocked = false;
+  for (let i = 0; i < 15 && !blocked; i++) {
+    const result = await request(app).post('/api/auth/login')
+      .send({ email: userA.email, password: randomPassword() });
+    blocked = result.status === 429;
+  }
+  assert.ok(blocked);
 });
