@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../api.js';
 import { CONFIG } from '../config.js';
 import '../App.css';
@@ -7,8 +9,14 @@ const formatMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency
 const today = () => new Date().toLocaleDateString('en-CA');
 
 function App() {
-
-  const [loggedIn, setLoggedIn] = useState(false);
+  const {
+  user,
+  loading: authLoading,
+  isAuthenticated,
+  login,
+  logout,
+} = useAuth();
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -36,43 +44,39 @@ function App() {
     (total, movement) => movement.type === 'expense' ? total + Number(movement.amount) : total,
     0,
   );
+  const totalBalance = accounts.reduce(
+    (total, item) => total + Number(item.balance || 0),
+    0,
+  );
+  
+const handleLogin = async (event) => {
+  event.preventDefault();
+  setLoginError('');
 
+  if (!email.trim() || !password) {
+    setLoginError('Escribe tu correo y contraseña para continuar.');
+    return;
+  }
 
-  const handleLogin = async (event) => {
-    event.preventDefault();
-    setLoginError('');
+  setLoginLoading(true);
 
-    if (!email.trim() || !password) {
-      setLoginError('Escribe tu correo y contraseña para continuar.');
-      return;
-    }
+  try {
+    await login(email.trim().toLowerCase(), password);
 
-    setLoginLoading(true);
+    setPassword('');
+  } catch (err) {
+    setLoginError(
+      err.status === 401
+        ? 'Correo o contraseña incorrectos.'
+        : err.message
+    );
+  } finally {
+    setLoginLoading(false);
+  }
+};
 
-    try {
-      await apiFetch(CONFIG.ENDPOINTS.login, {
-        method: 'POST',
-        body: {
-          email: email.trim().toLowerCase(),
-          password,
-        },
-      });
-
-      setLoggedIn(true);
-      setPassword('');
-    } catch (err) {
-      setLoginError(
-        err.status === 401
-          ? 'Correo o contraseña incorrectos.'
-          : err.message
-      );
-    } finally {
-      setLoginLoading(false);
-    }
-  };
 
   function resetSession() {
-    setLoggedIn(false);
     setMovements([]);
     setCategories([]);
     setAccounts([]);
@@ -130,13 +134,17 @@ function App() {
       setFormMessage('Completa todos los campos para registrar el movimiento.');
       return;
     }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+      setFormMessage('El monto debe ser mayor que cero.');
+      return;
+    }
 
     setSavingMovement(true);
     try {
       const { transaction, balance } = await apiFetch(CONFIG.ENDPOINTS.transactions, {
         method: 'POST',
         body: {
-          type, amount, date, description: description.trim(),
+          type, amount: Number(amount), date, description: description.trim(),
           categoryId: Number(category), subcategoryId: Number(subcategory), accountId: selectedAccount.id,
         },
       });
@@ -159,15 +167,7 @@ function App() {
   }
 
   useEffect(() => {
-    let active = true;
-    apiFetch(CONFIG.ENDPOINTS.me).then(() => {
-      if (active) setLoggedIn(true);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!loggedIn) return;
+    if (!isAuthenticated) return;
 
     let active = true;
     Promise.all([
@@ -186,9 +186,13 @@ function App() {
     });
 
     return () => { active = false; };
-  }, [loggedIn]);
+  }, [isAuthenticated]);
 
-  if (!loggedIn) {
+  if (authLoading) {
+    return <p>Verificando sesión...</p>;
+  }
+
+  if (!isAuthenticated) {
     return (
       <main className="login-page">
         <section className="login-decoration">
@@ -298,7 +302,20 @@ function App() {
         >
           <span>↗</span> Historial de movimientos
         </button>
-
+        <button
+          className="nav-item"
+          type="button"
+          onClick={() => navigate('/cuentas')}
+        >
+          <span>▣</span> Mis cuentas
+        </button>
+        <button
+          className="nav-item"
+          type="button"
+          onClick={() => navigate('/subcategorias')}
+        >
+          <span>✧</span> Mis subcategorías
+        </button>
         <div className="sidebar-bottom">
           <div className="help-card">
             <span className="help-sparkle">✳</span>
@@ -306,23 +323,24 @@ function App() {
             <p>Conocer tus gastos es el primer paso para cumplir tus metas.</p>
           </div>
           <button
+            className="nav-item"
+            type="button"
+            onClick={() => navigate('/metas')}
+          >
+            <span>✧</span> Mis metas de ahorro
+          </button>
+          <button
             className="nav-item logout-button"
             type="button"
             disabled={busy}
             onClick={async () => {
-              try {
-                await apiFetch(CONFIG.ENDPOINTS.logout, {
-                  method: 'POST',
-                });
-              } catch (err) {
-                console.error('No se pudo cerrar la sesión en el servidor:', err);
-              } finally {
-                resetSession();
-              }
+            await logout();
+            resetSession();
             }}
           >
-            <span>↩</span> Cerrar sesión
+          <span>↩</span> Cerrar sesión
           </button>
+
         </div>
       </aside>
 
@@ -335,8 +353,8 @@ function App() {
           <div className="profile">
             <div className="profile-avatar">CT</div>
             <div className="profile-copy">
-              <strong>Mi cuenta</strong>
-              <span>¡Bienvenida!</span>
+              <strong>{user?.name || 'Mi cuenta'}</strong>
+              <span>¡Bienvenido!</span>
             </div>
           </div>
         </header>
@@ -375,11 +393,13 @@ function App() {
 
           <article className="summary-card savings-card">
             <div className="summary-top">
-              <span>Tu siguiente paso</span>
+              <span>Saldo disponible</span>
               <span className="summary-icon savings-icon">✳</span>
             </div>
-            <strong>Organizar</strong>
-            <span className="summary-caption">Cada gasto cuenta para tus metas</span>
+            <strong>{formatMoney.format(totalBalance)}</strong>
+            <span className="summary-caption">
+              Dinero disponible en todas tus cuentas
+            </span>
           </article>
         </section>
 
