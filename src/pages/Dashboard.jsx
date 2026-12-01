@@ -44,6 +44,10 @@ function App() {
     (total, movement) => movement.type === 'expense' ? total + Number(movement.amount) : total,
     0,
   );
+  const totalBalance = accounts.reduce(
+    (total, item) => total + Number(item.balance || 0),
+    0,
+  );
   
 const handleLogin = async (event) => {
   event.preventDefault();
@@ -318,7 +322,13 @@ const handleLogin = async (event) => {
             <strong>Un paso a la vez</strong>
             <p>Conocer tus gastos es el primer paso para cumplir tus metas.</p>
           </div>
-          
+          <button
+            className="nav-item"
+            type="button"
+            onClick={() => navigate('/metas')}
+          >
+            <span>✧</span> Mis metas de ahorro
+          </button>
           <button
             className="nav-item logout-button"
             type="button"
@@ -383,11 +393,13 @@ const handleLogin = async (event) => {
 
           <article className="summary-card savings-card">
             <div className="summary-top">
-              <span>Tu siguiente paso</span>
+              <span>Saldo disponible</span>
               <span className="summary-icon savings-icon">✳</span>
             </div>
-            <strong>Organizar</strong>
-            <span className="summary-caption">Cada gasto cuenta para tus metas</span>
+            <strong>{formatMoney.format(totalBalance)}</strong>
+            <span className="summary-caption">
+              Dinero disponible en todas tus cuentas
+            </span>
           </article>
         </section>
 
