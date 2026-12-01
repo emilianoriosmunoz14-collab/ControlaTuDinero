@@ -11,6 +11,7 @@ export const CONFIG = {
     subcategories: '/api/subcategories',
     categories: '/api/categories',
     transactions: '/api/transactions',
+    goals: '/api/goals',
   },
 
   ROUTES: {

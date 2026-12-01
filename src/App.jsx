@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Cuentas from './pages/Cuentas.jsx';
 import Subcategorias from './pages/Subcategorias.jsx';
+import Metas from './pages/Metas.jsx';
 
 export default function App() {
   return (
@@ -47,6 +48,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Subcategorias />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/metas"
+        element={
+          <ProtectedRoute>
+            <Metas />
           </ProtectedRoute>
         }
       />
