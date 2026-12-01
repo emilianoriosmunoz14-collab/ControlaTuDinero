@@ -1,0 +1,221 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+# Si se hace un push nuevo a la misma rama, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  # 1) Backend: validación TypeScript, compilación y pruebas de integración
+  backend:
+    name: Backend (TypeScript, build e integración)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        working-directory: backend
+        run: npm ci
+
+      - name: Validar TypeScript
+        working-directory: backend
+        run: npm run typecheck
+
+      - name: Compilar
+        working-directory: backend
+        run: npm run build
+
+      - name: Preparar base de datos
+        run: |
+          # Credenciales generadas en cada ejecución; nada de esto queda escrito en el repositorio.
+          DB_PASSWORD="$(openssl rand -hex 16)"
+          JWT_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          mysql -h 127.0.0.1 -uroot < backend/db/01_schema.sql
+          mysql -h 127.0.0.1 -uroot < backend/db/01_schema_test.sql
+          mysql -h 127.0.0.1 -uroot -e "
+            CREATE USER 'ctd_app'@'%' IDENTIFIED BY '${DB_PASSWORD}';
+            GRANT SELECT, INSERT, UPDATE, DELETE ON controlatudinero.* TO 'ctd_app'@'%';
+            GRANT SELECT, INSERT, UPDATE, DELETE ON controlatudinero_test.* TO 'ctd_app'@'%';"
+          echo "DB_PASSWORD=$DB_PASSWORD" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+
+      - name: Pruebas de integración
+        working-directory: backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_USER: ctd_app
+          FRONTEND_ORIGIN: http://localhost:5173
+        run: npm run test:integration
+
+  # 2) Frontend: compilación con Vite
+  frontend:
+    name: Frontend (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Compilar
+        run: npm run build
+
+  # 3) E2E con Playwright (backend + frontend levantados dentro del runner)
+  #    Solo corre después de que pasan los dos jobs anteriores.
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      E2E_BASE_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detectar configuración de Playwright
+        id: detect
+        run: |
+          if ls playwright.config.* >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=E2E omitido::No hay playwright.config.* en la raíz del repositorio."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.enabled == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Instalar dependencias (frontend y backend)
+        if: steps.detect.outputs.enabled == 'true'
+        run: |
+          npm ci
+          npm ci --prefix backend
+
+      - name: Instalar navegador de Playwright
+        if: steps.detect.outputs.enabled == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Compilar backend y frontend
+        if: steps.detect.outputs.enabled == 'true'
+        run: |
+          npm run build --prefix backend
+          npm run build
+
+      - name: Preparar base de datos
+        if: steps.detect.outputs.enabled == 'true'
+        run: |
+          DB_PASSWORD="$(openssl rand -hex 16)"
+          JWT_SECRET="$(openssl rand -hex 48)"
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          mysql -h 127.0.0.1 -uroot < backend/db/01_schema.sql
+          mysql -h 127.0.0.1 -uroot -e "
+            CREATE USER 'ctd_app'@'%' IDENTIFIED BY '${DB_PASSWORD}';
+            GRANT SELECT, INSERT, UPDATE, DELETE ON controlatudinero.* TO 'ctd_app'@'%';"
+          echo "DB_PASSWORD=$DB_PASSWORD" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+
+      - name: Levantar backend y frontend
+        if: steps.detect.outputs.enabled == 'true'
+        env:
+          NODE_ENV: test
+          PORT: '3000'
+          FRONTEND_ORIGIN: http://localhost:5173
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_USER: ctd_app
+          DB_NAME: controlatudinero
+        run: |
+          nohup npm start --prefix backend > backend.log 2>&1 &
+          # vite preview sirve el build y reenvía /api al backend (usa server.proxy de vite.config.js)
+          nohup npx vite preview --port 5173 --strictPort > frontend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/api/health > /dev/null; then
+              echo "Backend y frontend listos"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Los servidores no arrancaron a tiempo"
+          echo "----- backend.log"; cat backend.log
+          echo "----- frontend.log"; cat frontend.log
+          exit 1
+
+      - name: Ejecutar pruebas E2E
+        if: steps.detect.outputs.enabled == 'true'
+        run: npx playwright test
+
+      - name: Subir reporte de Playwright
+        if: always() && steps.detect.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Mostrar logs de los servidores si algo falló
+        if: failure() && steps.detect.outputs.enabled == 'true'
+        run: |
+          echo "----- backend.log"; cat backend.log || true
+          echo "----- frontend.log"; cat frontend.log || true
