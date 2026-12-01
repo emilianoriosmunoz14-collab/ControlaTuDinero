@@ -198,4 +198,4 @@ test('aportes simultáneos nunca superan el objetivo', async () => {
 test('una cuenta con metas no se puede eliminar (409)', async () => {
   const res = await request(app).delete(`/api/accounts/${a.accountId}`).set('Cookie', a.cookie);
   assert.equal(res.status, 409);
-});
+}); 
