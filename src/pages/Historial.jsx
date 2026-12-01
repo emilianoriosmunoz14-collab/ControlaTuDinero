@@ -62,6 +62,7 @@ export default function Historial() {
   const [filtroTipo, setFiltroTipo] = useState('');
   const [filtroCuenta, setFiltroCuenta] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [filtroSubcategoria, setFiltroSubcategoria] = useState('');
   const [fechaInicio, setFechaInicio] = useState('');
   const [fechaFin, setFechaFin] = useState('');
 
@@ -113,9 +114,14 @@ export default function Historial() {
     const categoriaCorrecta =
       !filtroCategoria || m.categoria === filtroCategoria;
 
-    const fecha = String(m.fecha ?? '').slice(0, 10);
+    const subcategoriaCorrecta =
+      !filtroSubcategoria ||
+      String(m.subcategoriaId) === filtroSubcategoria;
 
-    const fechaCorrecta =
+      const fecha = String(m.fecha ?? '').slice(0, 10);
+
+    
+      const fechaCorrecta =
       (!fechaInicio || fecha >= fechaInicio) &&
       (!fechaFin || fecha <= fechaFin);
 
@@ -123,6 +129,7 @@ export default function Historial() {
       tipoCorrecto &&
       cuentaCorrecta &&
       categoriaCorrecta &&
+      subcategoriaCorrecta &&
       fechaCorrecta
     );
   });
@@ -131,6 +138,7 @@ export default function Historial() {
     setFiltroTipo('');
     setFiltroCuenta('');
     setFiltroCategoria('');
+    setFiltroSubcategoria('');
     setFechaInicio('');
     setFechaFin('');
   }
@@ -378,6 +386,27 @@ async function eliminarMovimiento(id) {
                     {categorias.map((categoria) => (
                       <option key={categoria} value={categoria}>
                         {categoria}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                
+                <label>
+                  Subcategoría
+                  <select
+                    value={filtroSubcategoria}
+                    onChange={(e) =>
+                      setFiltroSubcategoria(e.target.value)
+                    }
+                  >
+                    <option value="">Todas las subcategorías</option>
+
+                    {listaSubcategorias.map((subcategoria) => (
+                      <option
+                        key={subcategoria.id}
+                        value={subcategoria.id}
+                      >
+                        {subcategoria.categoryName} - {subcategoria.name}
                       </option>
                     ))}
                   </select>
