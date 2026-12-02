@@ -1,12 +1,10 @@
 # ControlaTuDinero
 
-# ControlaTuDinero
-
 Aplicación web para la administración de finanzas personales.
 
 ## Aplicación desplegada
 
-URL: https://controlatudinero-production.up.railway.app/login
+URL: https://controlatudinero-production.up.railway.app
 
 ## Funcionalidades
 
