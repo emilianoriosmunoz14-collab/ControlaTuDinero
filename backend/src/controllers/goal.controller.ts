@@ -2,12 +2,16 @@ import { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { getAccount } from '../repositories/account.repository.js';
 import { addContribution, createGoal, getGoal, listGoals } from '../repositories/goal.repository.js';
+import {
+  positiveIdSchema,
+  parsePositiveId,
+} from '../utils/validation.js';
 
 const newGoalSchema = z.object({
   name: z.string().trim().min(1).max(100),
   targetAmount: z.union([z.string(), z.number()]),
   targetDate: z.string().nullable().optional(),
-  accountId: z.coerce.number().int().positive(),
+  accountId: positiveIdSchema,
 });
 const contributionSchema = z.object({
   amount: z.union([z.string(), z.number()]),
@@ -28,17 +32,14 @@ function isRealDate(text: string): boolean {
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
-function positiveId(value: unknown): number | null {
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
+
 
 export async function getGoals(req: Request, res: Response): Promise<void> {
   res.status(200).json({ goals: await listGoals(req.authUserId!) });
 }
 
 export async function getOneGoal(req: Request, res: Response): Promise<void> {
-  const id = positiveId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) { res.status(400).json({ message: 'ID de meta inválido' }); return; }
   const goal = await getGoal(req.authUserId!, id);
   if (!goal) { res.status(404).json({ message: 'Meta no encontrada' }); return; }
@@ -71,7 +72,7 @@ export async function postGoal(req: Request, res: Response): Promise<void> {
 }
 
 export async function postContribution(req: Request, res: Response): Promise<void> {
-  const id = positiveId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   const parsed = contributionSchema.safeParse(req.body);
   if (!id || !parsed.success) { res.status(400).json({ message: 'Datos del aporte inválidos' }); return; }
 
