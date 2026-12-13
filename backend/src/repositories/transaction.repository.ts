@@ -25,7 +25,7 @@ interface NewTransaction {
   type: TransactionType;
   amount: string;
   date: string;
-  description: string;
+  description: string | null;
 }
 
 export class TransactionError extends Error {
@@ -285,11 +285,13 @@ export async function updateTransaction(
       [id, userId],
     );
 
+    const { balance, ...transaction } = rows[0];
+
     await connection.commit();
 
     return {
-      transaction: rows[0],
-      balance: rows[0].balance,
+      transaction,
+      balance,
     };
 
   } catch (error) {
@@ -301,6 +303,7 @@ export async function updateTransaction(
 }
 
 
+
 export async function deleteTransaction(
   userId: number,
   id: number,
@@ -310,30 +313,41 @@ export async function deleteTransaction(
   try {
     await connection.beginTransaction();
 
-    const [transactions] = await connection.execute<ExistingTransactionRow[]>(
-      `SELECT id, account_id, type, amount
-       FROM transactions
-       WHERE id = ? AND user_id = ?
-       FOR UPDATE`,
-      [id, userId],
-    );
+    const [transactions] =
+      await connection.execute<ExistingTransactionRow[]>(
+        `SELECT id, account_id, type, amount
+         FROM transactions
+         WHERE id = ? AND user_id = ?
+         FOR UPDATE`,
+        [id, userId],
+      );
 
     const previous = transactions[0];
 
+    if (!previous) {
+      throw new TransactionError(
+        404,
+        'Movimiento no encontrado',
+      );
+    }
+
+    // Movimientos anteriores a la migracion.
     if (previous.account_id === null) {
-  await connection.execute(
-    'DELETE FROM transactions WHERE id = ? AND user_id = ?',
-    [id, userId]
-  );
+      await connection.execute(
+        'DELETE FROM transactions WHERE id = ? AND user_id = ?',
+        [id, userId],
+      );
 
-  await connection.commit();
+      await connection.commit();
 
-  return {
-    balance: null
-  };
-}
+      return {
+        balance: null,
+      };
+    }
 
-    await lockAccounts(connection, userId, [previous.account_id]);
+    await lockAccounts(connection, userId, [
+      previous.account_id,
+    ]);
 
     const previousDelta = balanceDelta(
       previous.type,

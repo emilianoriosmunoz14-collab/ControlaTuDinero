@@ -1,7 +1,7 @@
 
 import { type Request, type Response } from 'express';
 import { z } from 'zod';
-import { findCategoryOfUser } from '../repositories/category.repository.js';
+import { findCategoryById } from '../repositories/category.repository.js';
 import { getSubcategory } from '../repositories/subcategory.repository.js';
 import {
   createTransaction,
@@ -10,25 +10,39 @@ import {
   updateTransaction,
   deleteTransaction as removeTransaction,
 } from '../repositories/transaction.repository.js';
+import { positiveIdSchema as positiveId } from '../utils/validation.js';
 
 export async function getHistory(req: Request, res: Response): Promise<void> {
   const transactions = await listTransactionsByUser(req.authUserId!);
   res.status(200).json({ transactions });
 }
 
-const positiveId = z.union([z.number(), z.string().regex(/^\d+$/)])
-  .transform(Number)
-  .pipe(z.number().int().positive().max(4_294_967_295));
 
 const createTransactionSchema = z.object({
   type: z.enum(['income', 'expense']),
-  amount: z.union([z.string(), z.number()]).transform(value => String(value).trim()),
-  date: z.iso.date().refine(date => Number(date.slice(0, 4)) >= 1900),
-  description: z.string().trim().min(1).max(255),
+
+  amount: z.union([z.string(), z.number()])
+    .transform(value => String(value).trim()),
+
+  date: z.iso.date()
+    .refine(date => Number(date.slice(0, 4)) >= 1900),
+
+  description: z.string()
+    .trim()
+    .max(255)
+    .optional(),
+
   categoryId: positiveId,
   subcategoryId: positiveId,
   accountId: positiveId,
-});
+}).refine(
+  data => data.type === 'income' || Boolean(data.description),
+  {
+    path: ['description'],
+    message: 'La descripcion es obligatoria para los gastos',
+  },
+);
+
 
 function handleTransactionError(error: unknown, res: Response): boolean {
   if (error instanceof TransactionError) {
@@ -59,7 +73,7 @@ async function validateCategoryAndSubcategory(
   subcategoryId: number,
   res: Response,
 ): Promise<boolean> {
-  const category = await findCategoryOfUser(userId, categoryId);
+  const category = await findCategoryById(categoryId);
 
   if (!category || category.type !== type) {
     res.status(400).json({
@@ -125,7 +139,7 @@ export async function postTransaction(req: Request, res: Response): Promise<void
       type,
       amount,
       date,
-      description,
+      description: description ?? null,
       categoryId,
       subcategoryId,
       accountId,
@@ -192,7 +206,7 @@ export async function putTransaction(req: Request, res: Response): Promise<void>
       type,
       amount,
       date,
-      description,
+      description: description ?? null,
       categoryId,
       subcategoryId,
       accountId,
