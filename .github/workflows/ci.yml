@@ -72,14 +72,23 @@ jobs:
           echo "DB_PASSWORD=$DB_PASSWORD" >> "$GITHUB_ENV"
           echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
 
-      - name: Pruebas de integración
+      - name: Pruebas unitarias y de integración con cobertura
         working-directory: backend
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: '3306'
           DB_USER: ctd_app
           FRONTEND_ORIGIN: http://localhost:5173
-        run: npm run test:integration
+        run: npm run test:coverage
+
+      - name: Subir reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-backend
+          path: backend/coverage/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # 2) Frontend: compilación con Vite
   frontend:
