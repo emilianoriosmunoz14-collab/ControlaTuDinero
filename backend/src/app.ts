@@ -10,6 +10,8 @@ import { accountRouter } from './routes/account.routes.js';
 import { subcategoryRouter } from './routes/subcategory.routes.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { goalRouter } from './routes/goal.routes.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -37,5 +39,37 @@ app.use('/api/categories', categoryRouter);
 app.use('/api/accounts', accountRouter);
 app.use('/api/subcategories', subcategoryRouter);
 app.use('/api/goals', goalRouter);
-app.use((_req, res) => { res.status(404).json({ message: 'Ruta no encontrada' }); });
+// Rutas inexistentes de la API.
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    message: 'Ruta no encontrada'
+  });
+});
+
+// Frontend en producción.
+if (env.nodeEnv === 'production') {
+  const currentDir = path.dirname(
+    fileURLToPath(import.meta.url)
+  );
+
+  const frontendDist = path.resolve(
+    currentDir,
+    '../../dist'
+  );
+
+  app.use(express.static(frontendDist));
+
+  app.get(/.*/, (_req, res) => {
+    res.sendFile(
+      path.join(frontendDist, 'index.html')
+    );
+  });
+}
+
+app.use((_req, res) => {
+  res.status(404).json({
+    message: 'Ruta no encontrada'
+  });
+});
+
 app.use(errorHandler);

@@ -361,6 +361,55 @@ test('eliminar un gasto lo quita y devuelve el saldo original', async () => {
   assert.equal(await countTransactions(id), 0);
 });
 
+test('permite eliminar un movimiento anterior a la migracion', async () => {
+  const cookie = await loginCookie(userA.email);
+
+  await pool.execute(
+    `INSERT INTO transactions
+      (user_id, category_id, type, amount, date, description)
+     VALUES (?, ?, 'expense', 50.00, '2026-10-20', ?)`,
+    [userA.id, expenseId, 'Movimiento historico de prueba']
+  );
+
+  const [rows] = await pool.execute<
+    (RowDataPacket & { id: number })[]
+  >(
+    `SELECT id FROM transactions
+     WHERE user_id = ?
+       AND description = ?
+       AND account_id IS NULL
+     ORDER BY id DESC LIMIT 1`,
+    [userA.id, 'Movimiento historico de prueba']
+  );
+
+  assert.ok(rows[0]);
+
+  const balanceBefore = await readBalance(cookie, accountId);
+
+  const updated = await request(app)
+    .put(`/api/transactions/${rows[0].id}`)
+    .set('Cookie', cookie)
+    .send(validExpense());
+
+  assert.equal(updated.status, 409);
+  assert.equal(await readBalance(cookie, accountId), balanceBefore);
+
+  const deleted = await request(app)
+    .delete(`/api/transactions/${rows[0].id}`)
+    .set('Cookie', cookie);
+
+  assert.equal(deleted.status, 200);
+  assert.equal(deleted.body.balance, null);
+  assert.equal(await readBalance(cookie, accountId), balanceBefore);
+
+  const [remaining] = await pool.execute<RowDataPacket[]>(
+    'SELECT id FROM transactions WHERE id = ?',
+    [rows[0].id]
+  );
+
+  assert.equal(remaining.length, 0);
+});
+
 test('limite de intentos: termina en 429', async () => {
   let blocked = false;
   for (let i = 0; i < 15 && !blocked; i++) {
