@@ -23,4 +23,7 @@ export const env = {
   dbPassword,
   jwtSecret,
   dbName: process.env.DB_NAME || 'controlatudinero',
+  passwordResetUrl: process.env.PASSWORD_RESET_URL || 'http://localhost:5173/restablecer-password',
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || 'ControlaTuDinero <onboarding@resend.dev>',
 };
