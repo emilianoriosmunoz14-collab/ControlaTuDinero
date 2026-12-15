@@ -19,3 +19,5 @@ backend.log
 backend/test-results/
 playwright-report/
 test-results/
+# Vitest coverage
+coverage/
