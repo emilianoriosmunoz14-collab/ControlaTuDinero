@@ -90,6 +90,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Auditar dependencias del backend
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
   # 2) Frontend: compilación con Vite
   frontend:
     name: Frontend (build)
