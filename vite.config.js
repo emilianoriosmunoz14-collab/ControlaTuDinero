@@ -15,6 +15,12 @@ export default defineConfig({
     setupFiles: './src/tests/setup.js',
     include: ['src/**/*.{test,spec}.{js,jsx}'],
     coverage: {
+      thresholds: {
+        lines: 90,
+        functions: 90,
+        branches: 90,
+        statements: 90,
+      },
       provider: 'v8',
       reporter: [
         'text',
