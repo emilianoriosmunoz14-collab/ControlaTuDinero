@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { findCategoryById } from '../repositories/category.repository.js';
 import { getSubcategory } from '../repositories/subcategory.repository.js';
 import { createTransaction, listTransactionsByUser, TransactionError, updateTransaction, deleteTransaction as removeTransaction,} from '../repositories/transaction.repository.js';
+import { positiveIdSchema as positiveId } from '../utils/validation.js';
 
 export async function getHistory(req: Request, res: Response): Promise<void> {
   const transactions = await listTransactionsByUser(req.authUserId!);
