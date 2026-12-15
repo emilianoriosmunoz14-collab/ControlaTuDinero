@@ -16,7 +16,13 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{js,jsx}'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html', 'lcov'],
+      reporter: [
+        'text',
+        'text-summary',
+        'html',
+        'lcov',
+        'json-summary'
+      ],
       include: ['src/**/*.{js,jsx}'],
       exclude: [
         'src/tests/**',
