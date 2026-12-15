@@ -267,6 +267,14 @@ const handleLogin = async (event) => {
               </button>
             </form>
 
+            <button
+              type="button"
+              className="forgot-password-link"
+              onClick={() => navigate('/recuperar-password')}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+
             <p className="login-note">
               <span>✦</span> Tu organización financiera comienza aquí.
             </p>

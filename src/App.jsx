@@ -1,3 +1,4 @@
+
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Registro from './pages/Registro.jsx';
 import Historial from './pages/Historial.jsx';
@@ -6,18 +7,30 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Cuentas from './pages/Cuentas.jsx';
 import Subcategorias from './pages/Subcategorias.jsx';
 import Metas from './pages/Metas.jsx';
+import RecuperarPassword from './pages/RecuperarPassword.jsx';
+import RestablecerPassword from './pages/RestablecerPassword.jsx';
 
 export default function App() {
   return (
     <Routes>
-      {/* Página inicial */}
       <Route path="/" element={<Navigate to="/login" replace />} />
 
       {/* Acceso público */}
       <Route path="/login" element={<Dashboard />} />
       <Route path="/registro" element={<Registro />} />
 
-      {/* Páginas que requieren iniciar sesión */}
+      {/* Recuperación de contraseña */}
+      <Route
+        path="/recuperar-password"
+        element={<RecuperarPassword />}
+      />
+
+      <Route
+        path="/restablecer-password"
+        element={<RestablecerPassword />}
+      />
+
+      {/* Páginas protegidas */}
       <Route
         path="/gasto"
         element={
@@ -35,6 +48,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/cuentas"
         element={
@@ -43,6 +57,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/subcategorias"
         element={
@@ -51,6 +66,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/metas"
         element={
@@ -59,7 +75,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      {/* Cualquier ruta inexistente */}
+
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
