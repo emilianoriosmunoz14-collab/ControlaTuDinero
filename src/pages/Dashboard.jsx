@@ -125,19 +125,28 @@ const handleLogin = async (event) => {
     }
   }
 
+  
   async function handleAddMovement(event) {
     event.preventDefault();
     if (busy) return;
     setFormMessage('');
 
-    if (!description.trim() || !date || !category || !subcategory || !selectedAccount) {
+    if (
+      (type === 'expense' && !description.trim()) ||
+      !date ||
+      !category ||
+      !subcategory ||
+      !selectedAccount
+    ) {
       setFormMessage('Completa todos los campos para registrar el movimiento.');
       return;
     }
+
     if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
       setFormMessage('El monto debe ser mayor que cero.');
       return;
     }
+
 
     setSavingMovement(true);
     try {
@@ -257,6 +266,7 @@ const handleLogin = async (event) => {
 
               {loginError && <p className="error-message">{loginError}</p>}
 
+              
               <button
                 className="primary-button login-button"
                 type="submit"
@@ -265,7 +275,16 @@ const handleLogin = async (event) => {
                 {loginLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
                 {!loginLoading && <span> →</span>}
               </button>
+
+              <button
+                type="button"
+                className="forgot-password-link"
+                onClick={() => navigate('/recuperar-password')}
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
             </form>
+
 
             <p className="login-note">
               <span>✦</span> Tu organización financiera comienza aquí.
@@ -451,7 +470,7 @@ const handleLogin = async (event) => {
                   placeholder="Ej. Despensa, sueldo..."
                   value={description}
                   maxLength={255}
-                  required
+                  required={type === 'expense'}
                   onChange={(event) => setDescription(event.target.value)}
                 />
               </div>
