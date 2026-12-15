@@ -174,7 +174,10 @@ async function guardarEdicion() {
     !movimientoEditar.categoriaId ||
     !movimientoEditar.subcategoriaId ||
     !movimientoEditar.fecha ||
-    !movimientoEditar.descripcion.trim()
+    (
+      movimientoEditar.tipo === 'expense' &&
+      !movimientoEditar.descripcion.trim()
+    )
   ) {
     setError('Completa todos los campos del movimiento.');
     return;

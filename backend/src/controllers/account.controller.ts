@@ -1,6 +1,7 @@
 import { type Request, type Response } from 'express';
 import { z } from 'zod';
 import { createAccount, deleteAccount, getAccount, listAccounts, updateAccount } from '../repositories/account.repository.js';
+import { parsePositiveId } from '../utils/validation.js';
 
 // Por ahora NO habilitamos credito: no es un saldo de efectivo ordinario.
 const accountTypes = z.enum(['cash', 'debit', 'savings', 'informal']);
@@ -22,10 +23,7 @@ function normalizedMoney(value: string | number | undefined): string | null {
   // DECIMAL(12,2): conservar la representacion exacta como texto.
   return text;
 }
-function positiveId(value: unknown): number | null {
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
+
 function isDuplicate(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ER_DUP_ENTRY';
 }
@@ -38,7 +36,7 @@ export async function getAccounts(req: Request, res: Response): Promise<void> {
   res.status(200).json({ accounts: await listAccounts(req.authUserId!) });
 }
 export async function getOneAccount(req: Request, res: Response): Promise<void> {
-  const id = positiveId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) { res.status(400).json({ message: 'ID de cuenta invalido' }); return; }
   const account = await getAccount(req.authUserId!, id);
   if (!account) { res.status(404).json({ message: 'Cuenta no encontrada' }); return; }
@@ -64,7 +62,7 @@ export async function postAccount(req: Request, res: Response): Promise<void> {
   }
 }
 export async function patchAccount(req: Request, res: Response): Promise<void> {
-  const id = positiveId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   const parsed = editAccountSchema.safeParse(req.body);
   if (!id || !parsed.success) { res.status(400).json({ message: 'Datos de cuenta invalidos' }); return; }
   try {
@@ -80,7 +78,7 @@ export async function patchAccount(req: Request, res: Response): Promise<void> {
   }
 }
 export async function removeAccount(req: Request, res: Response): Promise<void> {
-  const id = positiveId(req.params.id);
+  const id = parsePositiveId(req.params.id);
   if (!id) { res.status(400).json({ message: 'ID de cuenta invalido' }); return; }
   try {
     const deleted = await deleteAccount(req.authUserId!, id);

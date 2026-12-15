@@ -14,3 +14,10 @@ backend/.env
 # Playwright
 /playwright-report/
 /test-results/
+
+backend.log
+backend/test-results/
+playwright-report/
+test-results/
+# Vitest coverage
+coverage/

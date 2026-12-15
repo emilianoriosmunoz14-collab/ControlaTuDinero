@@ -1,4 +1,4 @@
-import test, { after, before } from 'node:test';
+import { afterAll as after, beforeAll as before, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
@@ -8,6 +8,12 @@ import { app } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { pool } from '../src/db/pool.js';
 import { signSessionToken } from '../src/services/token.service.js';
+import { vi } from 'vitest';
+import { hashToken } from '../src/services/token.service.js';
+
+vi.mock('../src/services/password-reset-email.service.js', () => ({
+  sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
+}));
 
 // Contraseñas generadas en cada ejecución: no hay credenciales escritas en el código.
 const randomPassword = () => `Aa1!${randomBytes(12).toString('hex')}`;
@@ -145,4 +151,155 @@ test('rutas protegidas aceptan el JWT del login y rechazan peticiones sin él', 
   assert.equal((await request(app).get('/api/categories').set('Cookie', cookie)).status, 200);
   assert.equal((await request(app).get('/api/transactions')).status, 401);
   assert.equal((await request(app).get('/api/categories')).status, 401);
+});
+
+//Recuperación de contraseña
+test('forgot-password responde igual para correo existente e inexistente', async () => {
+  const existing = await request(app)
+    .post('/api/auth/forgot-password')
+    .send({ email: userA.email });
+
+  const missing = await request(app)
+    .post('/api/auth/forgot-password')
+    .send({
+      email: `missing-${randomUUID()}@example.com`,
+    });
+
+  assert.equal(existing.status, 200);
+  assert.equal(missing.status, 200);
+
+  assert.deepEqual(existing.body, missing.body);
+
+  assert.match(
+    String(existing.headers['cache-control']),
+    /no-store/,
+  );
+});
+
+test('forgot-password valida el correo', async () => {
+  const invalid = await request(app)
+    .post('/api/auth/forgot-password')
+    .send({ email: 'no-es-correo' });
+
+  assert.equal(invalid.status, 400);
+});
+
+test('reset-password rechaza token inválido', async () => {
+  const invalid = await request(app)
+    .post('/api/auth/reset-password')
+    .send({
+      token: 'x'.repeat(64),
+      password: randomPassword(),
+    });
+
+  assert.equal(invalid.status, 400);
+});
+
+test('reset-password rechaza contraseñas débiles', async () => {
+  const result = await request(app)
+    .post('/api/auth/reset-password')
+    .send({
+      token: 'x'.repeat(64),
+      password: '123',
+    });
+
+  assert.equal(result.status, 400);
+});
+
+test('reset-password rechaza tokens expirados', async () => {
+  const expiredToken = randomBytes(32).toString('hex');
+
+  await pool.execute(
+    `INSERT INTO password_reset_tokens
+     (user_id, token_hash, expires_at)
+     VALUES (?, ?, DATE_SUB(NOW(), INTERVAL 1 MINUTE))`,
+    [
+      userA.id,
+      hashToken(expiredToken),
+    ],
+  );
+
+  const expired = await request(app)
+    .post('/api/auth/reset-password')
+    .send({
+      token: expiredToken,
+      password: randomPassword(),
+    });
+
+  assert.equal(expired.status, 400);
+});
+
+test('reset-password cambia la contraseña y revoca todas las sesiones', async () => {
+  const firstSession = await login(userA);
+  const secondSession = await login(userA);
+
+  const resetToken = randomBytes(32).toString('hex');
+
+  await pool.execute(
+    `INSERT INTO password_reset_tokens
+     (user_id, token_hash, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
+    [
+      userA.id,
+      hashToken(resetToken),
+    ],
+  );
+
+  const newPassword = randomPassword();
+
+  const result = await request(app)
+    .post('/api/auth/reset-password')
+    .send({
+      token: resetToken,
+      password: newPassword,
+    });
+
+  assert.equal(result.status, 200);
+
+  // Las sesiones anteriores dejan de funcionar.
+  assert.equal(
+    (await meWith(firstSession.token)).status,
+    401,
+  );
+
+  assert.equal(
+    (await meWith(secondSession.token)).status,
+    401,
+  );
+
+  // La contraseña anterior ya no funciona.
+  assert.equal(
+    (
+      await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: userA.email,
+          password: userA.password,
+        })
+    ).status,
+    401,
+  );
+
+  // La nueva contraseña permite iniciar sesión.
+  assert.equal(
+    (
+      await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: userA.email,
+          password: newPassword,
+        })
+    ).status,
+    200,
+  );
+
+  // El token no puede volver a utilizarse.
+  const reused = await request(app)
+    .post('/api/auth/reset-password')
+    .send({
+      token: resetToken,
+      password: randomPassword(),
+    });
+
+  assert.equal(reused.status, 400);
 });
