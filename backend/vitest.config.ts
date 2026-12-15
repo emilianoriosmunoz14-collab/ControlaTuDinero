@@ -23,6 +23,7 @@ export default defineConfig({
       exclude: ['src/**/*.d.ts', 'src/contracts/**'],
       reporter: ['text', 'text-summary', 'html', 'lcov', 'json-summary'],
       reportsDirectory: 'coverage',
+      thresholds: {lines: 90, functions: 90, branches: 90, statements: 90,},
     },
   },
 });

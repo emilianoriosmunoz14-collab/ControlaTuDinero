@@ -12,7 +12,10 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run --exclude \"tests/unit/**\"",
     "test:coverage": "vitest run --coverage",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:ci": "vitest run --coverage",
+    "audit": "npm audit",
+    "audit:production": "npm audit --omit=dev"
   },
   "dependencies": {
     "bcryptjs": "^3.0.0",
