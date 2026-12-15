@@ -7,6 +7,8 @@ export const CONFIG = {
     login: '/api/auth/login',
     logout: '/api/auth/logout',
     me: '/api/auth/me',
+    forgotPassword: '/api/auth/forgot-password',
+    resetPassword: '/api/auth/reset-password',
     accounts: '/api/accounts',
     subcategories: '/api/subcategories',
     categories: '/api/categories',
@@ -19,5 +21,7 @@ export const CONFIG = {
     registro: '/registro',
     historial: '/historial',
     gasto: '/gasto',
+    recuperarPassword: '/recuperar-password',
+    restablecerPassword: '/restablecer-password',
   },
 };
