@@ -1,5 +1,6 @@
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider, useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../api.js';
@@ -38,7 +39,7 @@ function renderAuth() {
 
 describe('AuthContext', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    apiFetch.mockReset();
   });
 
   it('recupera una sesión activa al iniciar', async () => {
@@ -48,7 +49,10 @@ describe('AuthContext', () => {
 
     renderAuth();
 
-    expect(await screen.findByText('Usuario: prueba@correo.com')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Usuario: prueba@correo.com')
+    ).toBeInTheDocument();
+
     expect(screen.getByText('Autenticado: Sí')).toBeInTheDocument();
     expect(apiFetch).toHaveBeenCalledWith('/api/auth/me');
   });
@@ -75,9 +79,15 @@ describe('AuthContext', () => {
     renderAuth();
 
     await screen.findByText('Estado: Listo');
-    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
-    expect(await screen.findByText('Usuario: prueba@correo.com')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Iniciar sesión' })
+    );
+
+    expect(
+      await screen.findByText('Usuario: prueba@correo.com')
+    ).toBeInTheDocument();
+
     expect(screen.getByText('Autenticado: Sí')).toBeInTheDocument();
 
     expect(apiFetch).toHaveBeenLastCalledWith('/api/auth/login', {
@@ -100,15 +110,20 @@ describe('AuthContext', () => {
 
     renderAuth();
 
-    expect(await screen.findByText('Autenticado: Sí')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Autenticado: Sí')
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Cerrar sesión' })
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Autenticado: No')).toBeInTheDocument();
     });
 
     expect(screen.getByText('Usuario: Ninguno')).toBeInTheDocument();
+
     expect(apiFetch).toHaveBeenLastCalledWith('/api/auth/logout', {
       method: 'POST',
     });
@@ -125,12 +140,58 @@ describe('AuthContext', () => {
 
     renderAuth();
 
-    expect(await screen.findByText('Autenticado: Sí')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Autenticado: Sí')
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Cerrar sesión' })
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Autenticado: No')).toBeInTheDocument();
+    });
+  });
+
+  it('ignora una sesión exitosa después de desmontar el componente', async () => {
+    let resolveSession;
+
+    apiFetch.mockReturnValueOnce(
+      new Promise(resolve => {
+        resolveSession = resolve;
+      })
+    );
+
+    const { unmount } = renderAuth();
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/auth/me');
+
+    unmount();
+
+    await act(async () => {
+      resolveSession({
+        user: { id: 1, email: 'prueba@correo.com' },
+      });
+    });
+  });
+
+  it('ignora una sesión rechazada después de desmontar el componente', async () => {
+    let rejectSession;
+
+    apiFetch.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectSession = reject;
+      })
+    );
+
+    const { unmount } = renderAuth();
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/auth/me');
+
+    unmount();
+
+    await act(async () => {
+      rejectSession(new Error('Sesión cancelada'));
     });
   });
 });
