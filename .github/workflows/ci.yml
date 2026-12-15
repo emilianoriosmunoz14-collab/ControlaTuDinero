@@ -114,6 +114,21 @@ jobs:
       - name: Compilar
         run: npm run build
 
+      - name: Pruebas del frontend con cobertura
+        run: npm run test:coverage
+
+      - name: Subir reporte de cobertura del frontend
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-frontend
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Auditar dependencias del frontend
+        run: npm audit --omit=dev --audit-level=high
+
   # 3) E2E con Playwright (backend + frontend levantados dentro del runner)
   #    Solo corre después de que pasan los dos jobs anteriores.
   e2e:
